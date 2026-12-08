@@ -5,7 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1726">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Suivi EC145 – Secours Courchevel</title>
+<title>Yeti 73 – Suivi secours Courchevel</title>
+<meta name="apple-mobile-web-app-title" content="Yeti 73">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 :root{--bg:#0b1726;--panel:#122238;--line:#22395a;--txt:#e8eef6;--mut:#8ea3bd;--red:#e5484d;--grn:#2fbf71;--amb:#f5a524;--blu:#3b9eff}
@@ -13,7 +18,7 @@
 html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:15px/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 #app{display:flex;flex-direction:column;height:100%;height:100dvh}
 header{display:flex;align-items:center;gap:10px;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top));background:var(--panel);border-bottom:1px solid var(--line)}
-header .logo{width:30px;height:30px;border-radius:7px;background:var(--red);display:grid;place-items:center;font-weight:800;font-size:13px}
+header .logo{width:38px;height:38px;border-radius:50%;flex:none}
 header h1{font-size:15px;margin:0;line-height:1.1}
 header small{color:var(--mut);font-size:12px}
 header .sp{flex:1}
@@ -38,6 +43,16 @@ header button{background:none;border:1px solid var(--line);color:var(--txt);bord
 .note{font-size:12px;color:var(--amb);margin-top:6px}
 .foot{color:var(--mut);font-size:11px;text-align:center;padding:4px 0}
 .demo{background:#f5a524;color:#1b1300;text-align:center;font-weight:700;font-size:13px;padding:4px}
+/* plein écran */
+#app.full header,#app.full #sheet,#app.full #demoBar{display:none}
+#fsExit{display:none;position:fixed;top:max(10px,env(safe-area-inset-top));left:10px;z-index:1200;background:rgba(11,23,38,.88);color:#fff;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:14px;font-weight:700}
+#mini{display:none;position:fixed;left:10px;right:10px;bottom:max(14px,env(safe-area-inset-bottom));z-index:1200;gap:6px;flex-wrap:wrap;justify-content:center;pointer-events:none}
+#app.full ~ #fsExit{display:block}
+#app.full ~ #mini{display:flex}
+.chip{pointer-events:auto;background:rgba(11,23,38,.9);border:1px solid var(--line);border-radius:999px;padding:6px 11px;font-size:13px;color:#fff;white-space:nowrap}
+.chip b{margin-right:6px}
+.chip .r{color:#ff8a8d;font-weight:800;margin-right:5px}
+.chip.gnd{border-color:#2f7a52}.chip.fly{border-color:#7a2a2d}.chip.off{border-color:#7a5a1d}
 /* login */
 #login{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;z-index:2000;padding:20px}
 #login form{width:100%;max-width:340px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
@@ -73,9 +88,10 @@ header button{background:none;border:1px solid var(--line);color:var(--txt);bord
 <div id="app">
   <div id="demoBar" class="demo" style="display:none">MODE DÉMONSTRATION — vol simulé (×20), aucune donnée réelle</div>
   <header>
-    <div class="logo">SAF</div>
-    <div><h1>Secours Courchevel</h1><small id="sub">EC145 C2 · base LFLJ</small></div>
+    <img class="logo" src="logo-96.png" alt="Yeti 73">
+    <div><h1>Yeti 73 — Courchevel</h1><small id="sub">EC145 C2 · base LFLJ</small></div>
     <div class="sp"></div>
+    <button id="btnFull" title="Carte plein écran">⛶</button>
     <button id="btnFit" title="Recentrer">⌖</button>
     <button id="btnLayer" title="Fond de carte">Topo</button>
     <button id="btnAdm" style="display:none">Accès</button>
@@ -85,10 +101,13 @@ header button{background:none;border:1px solid var(--line);color:var(--txt);bord
   <div id="sheet"><div id="cards"></div><div class="foot" id="foot">…</div></div>
 </div>
 
+<button id="fsExit">✕ Quitter le plein écran</button>
+<div id="mini"></div>
+
 <div id="login">
   <form id="fLogin">
-    <h2>Suivi EC145 Courchevel</h2>
-    <p>Connexion avec ton compte SAF.</p>
+    <img src="icon-192.png" alt="" style="width:110px;height:110px;border-radius:50%;display:block;margin:0 auto 12px"><h2 style="text-align:center">Yeti 73 — Suivi secours</h2>
+    <p style="text-align:center">Connexion avec ton compte SAF.</p>
     <input id="lEmail" type="email" placeholder="adresse e-mail" autocomplete="username" required>
     <input id="lPass" type="password" placeholder="mot de passe" autocomplete="current-password" required>
     <div class="err" id="lErr"></div>
@@ -243,6 +262,10 @@ function render(){
   });
   if(!regs.length) html = `<div class="meta" style="padding:10px">Aucun EC145 visible avec ce compte.</div>`;
   $("cards").innerHTML = html;
+  $("mini").innerHTML = aircraft.map(a=>{const r=analyse(a.reg);const [lab,cls]=LABEL[r.state];
+    let t=lab; if(r.state==="fly"||r.state==="lost") t = r.coherent ? `<span class="r">${Math.max(1,Math.round(r.eteMin))} min</span>retour · ${(r.dBase/NM).toFixed(1)} NM` : `${(r.dBase/NM).toFixed(1)} NM de LFLJ`;
+    return `<span class="chip ${cls}" data-reg="${a.reg}"><b>${a.reg}</b>${t}</span>`;}).join("");
+  document.querySelectorAll(".chip").forEach(el=>el.onclick=()=>{const p=pos[el.dataset.reg]; if(p&&p.length){const l=p[p.length-1]; map.setView([l.lat,l.lon],Math.max(map.getZoom(),12));}});
   document.querySelectorAll(".ac").forEach(el=>el.onclick=()=>{const p=pos[el.dataset.reg]; if(p&&p.length){const l=p[p.length-1]; map.setView([l.lat,l.lon],Math.max(map.getZoom(),12));}});
   $("foot").textContent = (DEMO?"Démonstration":"Mise à jour")+" "+hhmm(new Date())+" · rafraîchi toutes les 30 s";
   if(firstFit){ firstFit=false; fit(); }
@@ -361,6 +384,21 @@ function demo(){
   }
   step(); setInterval(step,1000);
 }
+
+
+/* ---------- plein écran ---------- */
+function setFull(on){
+  document.getElementById("app").classList.toggle("full",on);
+  const el=document.documentElement;
+  try{
+    if(on && !document.fullscreenElement && el.requestFullscreen) el.requestFullscreen({navigationUI:"hide"}).catch(()=>{});
+    if(!on && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(()=>{});
+  }catch(e){}
+  setTimeout(()=>map.invalidateSize(),250);
+}
+$("btnFull").onclick=()=>setFull(true);
+$("fsExit").onclick=()=>setFull(false);
+document.addEventListener("fullscreenchange",()=>{ if(!document.fullscreenElement && $("app").classList.contains("full")) setFull(false); });
 
 /* ---------- démarrage ---------- */
 window.addEventListener('resize',()=>map.invalidateSize());
