@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1726">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Suivi EC145 – Secours Courchevel</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--bg:#0b1726;--panel:#122238;--line:#22395a;--txt:#e8eef6;--mut:#8ea3bd;--red:#e5484d;--grn:#2fbf71;--amb:#f5a524;--blu:#3b9eff}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:15px/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+#app{display:flex;flex-direction:column;height:100%;height:100dvh}
+header{display:flex;align-items:center;gap:10px;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top));background:var(--panel);border-bottom:1px solid var(--line)}
+header .logo{width:30px;height:30px;border-radius:7px;background:var(--red);display:grid;place-items:center;font-weight:800;font-size:13px}
+header h1{font-size:15px;margin:0;line-height:1.1}
+header small{color:var(--mut);font-size:12px}
+header .sp{flex:1}
+header button{background:none;border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:6px 9px;font-size:13px}
+#map{flex:1;min-height:200px}
+#sheet{background:var(--panel);border-top:1px solid var(--line);max-height:46%;overflow:auto;padding:8px 10px;padding-bottom:max(8px,env(safe-area-inset-bottom))}
+.ac{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:6px 0;background:#0f1d30}
+.ac .top{display:flex;align-items:center;gap:8px}
+.ac .reg{font-weight:800;font-size:17px;letter-spacing:.5px}
+.ac .st{font-size:12px;font-weight:700;padding:3px 8px;border-radius:999px;background:#1d3350;color:var(--mut)}
+.st.fly{background:rgba(229,72,77,.18);color:#ff8a8d}
+.st.gnd{background:rgba(47,191,113,.15);color:#6fe0a2}
+.st.off{background:rgba(245,165,36,.15);color:#ffc35c}
+.ac .age{margin-left:auto;color:var(--mut);font-size:12px}
+.ac .meta{color:var(--mut);font-size:13px;margin-top:4px}
+.ret{margin-top:8px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.ret div{background:#0b1726;border:1px solid var(--line);border-radius:9px;padding:6px;text-align:center}
+.ret b{display:block;font-size:17px}
+.ret span{font-size:11px;color:var(--mut)}
+.ret .big{grid-column:span 2;border-color:#7a2a2d}
+.ret .big b{font-size:22px;color:#ff8a8d}
+.note{font-size:12px;color:var(--amb);margin-top:6px}
+.foot{color:var(--mut);font-size:11px;text-align:center;padding:4px 0}
+.demo{background:#f5a524;color:#1b1300;text-align:center;font-weight:700;font-size:13px;padding:4px}
+/* login */
+#login{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;z-index:2000;padding:20px}
+#login form{width:100%;max-width:340px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+#login h2{margin:0 0 4px;font-size:18px}
+#login p{color:var(--mut);margin:0 0 14px;font-size:13px}
+#login input{width:100%;padding:11px;border-radius:9px;border:1px solid var(--line);background:#0b1726;color:var(--txt);font-size:16px;margin-bottom:10px}
+#login button{width:100%;padding:11px;border:0;border-radius:9px;background:var(--red);color:#fff;font-weight:700;font-size:15px}
+#login .lnk{background:none;color:var(--mut);font-weight:400;font-size:13px;margin-top:8px;text-decoration:underline}
+#login .err{color:#ff8a8d;font-size:13px;min-height:18px}
+/* admin */
+#adm{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;z-index:1500;align-items:flex-end;justify-content:center}
+#adm .box{background:var(--panel);width:100%;max-width:520px;max-height:85%;overflow:auto;border-radius:14px 14px 0 0;padding:16px}
+#adm h3{margin:0 0 8px}
+#adm table{width:100%;border-collapse:collapse;font-size:13px}
+#adm td{border-bottom:1px solid var(--line);padding:6px 4px}
+#adm input[type=text],#adm input[type=email]{width:100%;padding:8px;border-radius:7px;border:1px solid var(--line);background:#0b1726;color:var(--txt);margin-bottom:6px;font-size:15px}
+#adm button{padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:#1d3350;color:var(--txt)}
+#adm .primary{background:var(--red);border:0}
+/* map markers */
+.hosp{width:14px;height:14px;border-radius:50%;background:#ff3b3b;box-shadow:0 0 6px 3px rgba(255,59,59,.85);position:relative}
+.hosp::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid rgba(255,80,80,.7);animation:pulse 2s infinite}
+@keyframes pulse{0%{transform:scale(.5);opacity:1}100%{transform:scale(1.8);opacity:0}}
+.hosp i{position:absolute;inset:3px;border-radius:50%;background:#fff}
+.heli{width:38px;height:38px;display:grid;place-items:center}
+.heli svg{filter:drop-shadow(0 1px 2px rgba(0,0,0,.8))}
+.lbl{background:rgba(11,23,38,.85);color:#fff;border:0;border-radius:6px;font-weight:700;font-size:12px;padding:2px 6px;box-shadow:none}
+.lbl::before{display:none}
+.basemk{width:20px;height:20px;border-radius:5px;background:#3b9eff;border:2px solid #fff;color:#fff;font:800 11px system-ui;display:grid;place-items:center}
+.leaflet-popup-content{font-size:13px}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="demoBar" class="demo" style="display:none">MODE DÉMONSTRATION — vol simulé (×20), aucune donnée réelle</div>
+  <header>
+    <div class="logo">SAF</div>
+    <div><h1>Secours Courchevel</h1><small id="sub">EC145 C2 · base LFLJ</small></div>
+    <div class="sp"></div>
+    <button id="btnFit" title="Recentrer">⌖</button>
+    <button id="btnLayer" title="Fond de carte">Topo</button>
+    <button id="btnAdm" style="display:none">Accès</button>
+    <button id="btnOut" style="display:none">Quitter</button>
+  </header>
+  <div id="map"></div>
+  <div id="sheet"><div id="cards"></div><div class="foot" id="foot">…</div></div>
+</div>
+
+<div id="login">
+  <form id="fLogin">
+    <h2>Suivi EC145 Courchevel</h2>
+    <p>Connexion avec ton compte SAF.</p>
+    <input id="lEmail" type="email" placeholder="adresse e-mail" autocomplete="username" required>
+    <input id="lPass" type="password" placeholder="mot de passe" autocomplete="current-password" required>
+    <div class="err" id="lErr"></div>
+    <button type="submit">Se connecter</button>
+    <button type="button" class="lnk" id="lReset">Mot de passe oublié</button>
+  </form>
+</div>
+
+<div id="adm"><div class="box">
+  <h3>Accès au suivi EC145</h3>
+  <p style="color:var(--mut);font-size:13px;margin-top:0">Les personnes ci-dessous voient F-HPAS et F-HFMR. Elles doivent déjà avoir un compte SAF (même e-mail que pour le SMS ou le suivi B3).</p>
+  <table id="admTbl"></table>
+  <h4 style="margin:14px 0 6px">Ajouter</h4>
+  <input type="email" id="aEmail" placeholder="e-mail">
+  <input type="text" id="aName" placeholder="nom">
+  <label style="font-size:13px"><input type="checkbox" id="aEdit"> peut modifier les hôpitaux</label>
+  <div style="display:flex;gap:8px;margin-top:10px"><button class="primary" id="aAdd">Ajouter</button><button id="aClose">Fermer</button></div>
+  <div id="aMsg" style="font-size:13px;color:var(--amb);margin-top:8px"></div>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+"use strict";
+const CONFIG = {
+  url: "https://qaqehmxoehcvzcojcqkm.supabase.co",
+  key: "sb_publishable_iiqlYqnEnFRUP__sqhMrSg_1Z4vB15i",
+  base: { code:"LFLJ", name:"Altiport de Courchevel", lat:45.3967, lon:6.6347, radius_m:600 },
+  regs: ["F-HPAS","F-HFMR"],
+  typeRe: /(145|BK ?117|H145)/i,
+  refreshMs: 30000,
+  trackHours: 8,            // trace affichée
+  lostMin: 15,              // pas de fix depuis 15 min en vol = signal perdu
+  gsWindowS: 180,           // vitesse sol moyenne sur 3 min
+  gsMinKt: 40, gsMaxKt: 170 // vitesse « cohérente » pour le temps de retour
+};
+const DEMO = new URLSearchParams(location.search).has("demo");
+const sb = window.supabase.createClient(CONFIG.url, CONFIG.key);
+const $ = id => document.getElementById(id);
+const R = 6371000, NM = 1852;
+const rad = d => d*Math.PI/180;
+function dist(a,b,c,d){const x=rad(c-a),y=rad(d-b);const h=Math.sin(x/2)**2+Math.cos(rad(a))*Math.cos(rad(c))*Math.sin(y/2)**2;return 2*R*Math.asin(Math.sqrt(h));}
+function brg(a,b,c,d){const y=Math.sin(rad(d-b))*Math.cos(rad(c));const x=Math.cos(rad(a))*Math.sin(rad(c))-Math.sin(rad(a))*Math.cos(rad(c))*Math.cos(rad(d-b));return (Math.atan2(y,x)*180/Math.PI+360)%360;}
+const hhmm = d => d.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Paris"});
+function ago(ms){const m=Math.round(ms/60000);if(m<1)return"à l'instant";if(m<60)return`il y a ${m} min`;const h=Math.floor(m/60);if(h<48)return`il y a ${h} h ${String(m%60).padStart(2,"0")}`;return`il y a ${Math.floor(h/24)} j`;}
+const esc = s => String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+/* ---------- carte ---------- */
+const map = L.map("map",{zoomControl:false,attributionControl:true}).setView([CONFIG.base.lat,CONFIG.base.lon],10);
+L.control.zoom({position:"topright"}).addTo(map);
+const layers = {
+  "Topo": L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",{maxZoom:17,attribution:"© OpenTopoMap, © OSM"}),
+  "Plan": L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}),
+  "Satellite": L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{maxZoom:18,attribution:"© Esri"})
+};
+const layerNames = Object.keys(layers); let layerIdx = 0;
+layers.Topo.addTo(map);
+$("btnLayer").onclick = () => { map.removeLayer(layers[layerNames[layerIdx]]); layerIdx=(layerIdx+1)%layerNames.length; layers[layerNames[layerIdx]].addTo(map); $("btnLayer").textContent=layerNames[layerIdx]; };
+L.marker([CONFIG.base.lat,CONFIG.base.lon],{icon:L.divIcon({className:"",html:'<div class="basemk">H</div>',iconSize:[20,20],iconAnchor:[10,10]})})
+  .addTo(map).bindPopup(`<b>${CONFIG.base.name}</b><br>${CONFIG.base.code}`);
+L.circle([CONFIG.base.lat,CONFIG.base.lon],{radius:CONFIG.base.radius_m,color:"#3b9eff",weight:1,fillOpacity:.06}).addTo(map);
+
+const hospLayer = L.layerGroup().addTo(map);
+let hospitals = [];
+function drawHospitals(){
+  hospLayer.clearLayers();
+  hospitals.filter(h=>h.active!==false).forEach(h=>{
+    const dBase = dist(CONFIG.base.lat,CONFIG.base.lon,h.lat,h.lon)/NM;
+    L.marker([h.lat,h.lon],{icon:L.divIcon({className:"",html:'<div class="hosp"><i></i></div>',iconSize:[14,14],iconAnchor:[7,7]})})
+      .addTo(hospLayer)
+      .bindPopup(`<b>${esc(h.name)}</b><br>${esc(h.city||"")}${h.helipad?"<br>Hélistation":""}<br>${dBase.toFixed(0)} NM de LFLJ — cap ${Math.round(brg(CONFIG.base.lat,CONFIG.base.lon,h.lat,h.lon))}°`);
+  });
+}
+
+const acLayers = {}; // reg -> {marker, track}
+function heliIcon(color,hdg){
+  return L.divIcon({className:"",iconSize:[38,38],iconAnchor:[19,19],
+    html:`<div class="heli"><svg width="34" height="34" viewBox="0 0 34 34" style="transform:rotate(${hdg||0}deg)"><circle cx="17" cy="17" r="15" fill="none" stroke="${color}" stroke-width="1.2" opacity=".5"/><path d="M17 5 L21 19 L17 16 L13 19 Z" fill="${color}" stroke="#fff" stroke-width="1"/><rect x="16" y="18" width="2" height="11" fill="${color}"/></svg></div>`});
+}
+
+/* ---------- état ---------- */
+let aircraft = [];      // {reg,type,imei,active,in_maintenance}
+let pos = {};           // reg -> [ {t,lat,lon,kt,hdg,alt} ] trié croissant
+let pollErr = {};       // reg -> message d'erreur du relais
+let firstFit = true;
+
+function analyse(reg){
+  const p = pos[reg]||[], now = Date.now();
+  if(!p.length) return {state:"none"};
+  const last = p[p.length-1], age = now-last.t;
+  const dBase = dist(last.lat,last.lon,CONFIG.base.lat,CONFIG.base.lon);
+  // vitesse sol moyenne sur la fenêtre
+  const win = p.filter(x=>last.t-x.t<=CONFIG.gsWindowS*1000);
+  let d=0; for(let i=1;i<win.length;i++) d+=dist(win[i-1].lat,win[i-1].lon,win[i].lat,win[i].lon);
+  const span=(win.length>1)?(win[win.length-1].t-win[0].t)/1000:0;
+  const gs = span>=60 ? (d/span)*3600/NM : null;
+  // déplacement récent (10 min)
+  const rec = p.filter(x=>last.t-x.t<=600000);
+  let moved=0; rec.forEach(x=>moved=Math.max(moved,dist(x.lat,x.lon,last.lat,last.lon)));
+  const movingNow = (last.kt||0)>15 || (gs!=null && gs>15) || moved>300;
+  let state;
+  if(age<=CONFIG.lostMin*60000) state = movingNow ? "fly" : (dBase<=CONFIG.base.radius_m ? "base" : "out");
+  else state = movingNow ? "lost" : (dBase<=CONFIG.base.radius_m ? "base" : "out");
+  const coherent = gs!=null && gs>=CONFIG.gsMinKt && gs<=CONFIG.gsMaxKt;
+  const eteMin = coherent ? (dBase/NM)/gs*60 : null;
+  return {state,last,age,dBase,gs,coherent,eteMin,brgBase:brg(last.lat,last.lon,CONFIG.base.lat,CONFIG.base.lon)};
+}
+
+function nearestHosp(lat,lon){
+  let best=null; hospitals.forEach(h=>{const d=dist(lat,lon,h.lat,h.lon); if(!best||d<best.d) best={h,d};}); return best;
+}
+
+const LABEL = {fly:["En vol","fly"],base:["Au sol — LFLJ","gnd"],out:["Posé hors base","off"],lost:["Signal perdu","off"],none:["Pas de position","off"]};
+const COLOR = {fly:"#ff5a5f",base:"#2fbf71",out:"#f5a524",lost:"#f5a524",none:"#8ea3bd"};
+
+function render(){
+  const regs = aircraft.map(a=>a.reg);
+  let html = "";
+  regs.forEach(reg=>{
+    const a = aircraft.find(x=>x.reg===reg), r = analyse(reg);
+    const [lab,cls] = a.in_maintenance && r.state!=="fly" ? ["En maintenance","off"] : LABEL[r.state];
+    html += `<div class="ac" data-reg="${reg}"><div class="top"><span class="reg">${reg}</span><span class="st ${cls}">${lab}</span><span class="age">${r.last?ago(r.age)+" · "+hhmm(new Date(r.last.t)):""}</span></div>`;
+    if(r.last){
+      const nh = nearestHosp(r.last.lat,r.last.lon);
+      const alt = r.last.alt!=null ? ` · ${Math.round(r.last.alt*3.28084)} ft` : "";
+      html += `<div class="meta">${(r.dBase/NM).toFixed(1)} NM de LFLJ${alt}${nh?` · hôpital le plus proche : ${esc(nh.h.name.replace(/^CH /,""))} (${(nh.d/NM).toFixed(0)} NM)`:""}</div>`;
+      if(r.state==="fly"||r.state==="lost"){
+        if(r.coherent){
+          const eta = new Date(Date.now()+r.eteMin*60000);
+          html += `<div class="ret"><div class="big"><b>${Math.max(1,Math.round(r.eteMin))} min</b><span>retour LFLJ</span></div><div><b>${hhmm(eta)}</b><span>arrivée vers</span></div><div><b>${String(Math.round(r.brgBase)).padStart(3,"0")}°</b><span>cap LFLJ</span></div><div><b>${Math.round(r.gs)} kt</b><span>vitesse sol</span></div><div><b>${(r.dBase/NM).toFixed(1)}</b><span>NM</span></div></div>`;
+        } else {
+          html += `<div class="ret"><div class="big"><b>${(r.dBase/NM).toFixed(1)} NM</b><span>distance LFLJ</span></div><div><b>${String(Math.round(r.brgBase)).padStart(3,"0")}°</b><span>cap LFLJ</span></div><div><b>${r.gs!=null?Math.round(r.gs)+" kt":"—"}</b><span>vitesse sol</span></div></div><div class="note">Vitesse non cohérente (stationnaire, treuillage ou peu de points) : temps de retour non calculé.</div>`;
+        }
+        if(r.state==="lost") html += `<div class="note">⚠ Aucune position depuis ${ago(r.age).replace("il y a ","")} — dernière position connue affichée.</div>`;
+      }
+    } else {
+      const e = pollErr[reg];
+      html += `<div class="meta">${a.imei? (e?`Traceur : ${esc(e)}${/invalid imei/i.test(e)?" — IMEI non reconnu par NSE":""}`:"Aucune position reçue pour l'instant.") : "Traceur pas encore déclaré (IMEI à venir)."}</div>`;
+    }
+    html += `</div>`;
+
+    // carte
+    const L0 = acLayers[reg] || (acLayers[reg]={track:L.polyline([],{color:"#ff5a5f",weight:3,opacity:.8}).addTo(map),marker:null});
+    const p = pos[reg]||[];
+    L0.track.setLatLngs(p.map(x=>[x.lat,x.lon]));
+    L0.track.setStyle({color:COLOR[r.state]});
+    if(r.last){
+      const icon = heliIcon(COLOR[r.state], r.last.hdg);
+      if(!L0.marker){ L0.marker=L.marker([r.last.lat,r.last.lon],{icon,zIndexOffset:1000}).addTo(map).bindTooltip(reg,{permanent:true,direction:"right",offset:[16,0],className:"lbl"}); }
+      else { L0.marker.setLatLng([r.last.lat,r.last.lon]); L0.marker.setIcon(icon); }
+    }
+  });
+  if(!regs.length) html = `<div class="meta" style="padding:10px">Aucun EC145 visible avec ce compte.</div>`;
+  $("cards").innerHTML = html;
+  document.querySelectorAll(".ac").forEach(el=>el.onclick=()=>{const p=pos[el.dataset.reg]; if(p&&p.length){const l=p[p.length-1]; map.setView([l.lat,l.lon],Math.max(map.getZoom(),12));}});
+  $("foot").textContent = (DEMO?"Démonstration":"Mise à jour")+" "+hhmm(new Date())+" · rafraîchi toutes les 30 s";
+  if(firstFit){ firstFit=false; fit(); }
+}
+function fit(){
+  const pts=[[CONFIG.base.lat,CONFIG.base.lon]];
+  Object.keys(pos).forEach(r=>{const a=analyse(r); if(a.last && (a.state==="fly"||a.state==="lost")) pts.push([a.last.lat,a.last.lon]);});
+  if(pts.length>1) map.fitBounds(pts,{padding:[50,50],maxZoom:12}); else map.setView(pts[0],11);
+}
+$("btnFit").onclick = fit;
+
+/* ---------- données réelles ---------- */
+async function loadStatic(){
+  const [{data:ac,error:e1},{data:ho}] = await Promise.all([
+    sb.from("fleet_aircraft").select("reg,type,imei,active,in_maintenance"),
+    sb.from("fleet_hospitals").select("name,city,lat,lon,helipad,active")
+  ]);
+  if(e1) console.warn(e1);
+  const list = (ac||[]).filter(a=>CONFIG.typeRe.test(a.type||"") && a.active!==false);
+  // toujours afficher les deux appareils de Courchevel, même s'ils ne sont pas encore déclarés
+  CONFIG.regs.forEach(r=>{ if(!list.find(a=>a.reg===r)) list.push({reg:r,type:"EC 145 C2",imei:null,active:true}); });
+  aircraft = list.sort((a,b)=>a.reg.localeCompare(b.reg));
+  hospitals = ho||[]; drawHospitals();
+}
+async function loadPositions(){
+  const since = new Date(Date.now()-CONFIG.trackHours*3600000).toISOString();
+  await Promise.all(aircraft.map(async a=>{
+    let {data} = await sb.from("fleet_positions").select("fix_time,lat,lon,alt_m,speed_kt,speed,heading_deg,heading")
+      .eq("reg",a.reg).gte("fix_time",since).order("fix_time",{ascending:false}).limit(1000);
+    if(!data || !data.length){ // dernière position connue, même ancienne
+      ({data} = await sb.from("fleet_positions").select("fix_time,lat,lon,alt_m,speed_kt,speed,heading_deg,heading").eq("reg",a.reg).order("fix_time",{ascending:false}).limit(1));
+    }
+    pos[a.reg] = (data||[]).reverse().map(x=>({t:Date.parse(x.fix_time),lat:x.lat,lon:x.lon,alt:x.alt_m,kt:x.speed_kt??(x.speed!=null?x.speed/1.852:null),hdg:x.heading_deg??x.heading}));
+  }));
+  const {data:ps} = await sb.from("fleet_poll_state").select("last_result").eq("id",1).maybeSingle();
+  pollErr = {};
+  const res = ps?.last_result?.results||{};
+  Object.keys(res).forEach(r=>{ if(res[r] && res[r].ok===false) pollErr[r]=res[r].err||"erreur"; });
+}
+let timer=null;
+async function tick(){ try{ await loadPositions(); render(); }catch(e){ console.error(e); $("foot").textContent="Erreur de mise à jour — nouvel essai dans 30 s"; } }
+async function start(){
+  const {data:acc,error} = await sb.rpc("fleet_ec145_access");
+  if(error || !acc?.access){ $("lErr").textContent = "Ce compte n'a pas accès au suivi EC145."; await sb.auth.signOut(); showLogin(true); return; }
+  $("login").style.display="none"; $("btnOut").style.display="";
+  if(acc.admin) $("btnAdm").style.display="";
+  await loadStatic(); await tick();
+  clearInterval(timer); timer=setInterval(tick,CONFIG.refreshMs);
+}
+function showLogin(keepErr){ if(!keepErr) $("lErr").textContent=""; $("login").style.display="flex"; }
+$("fLogin").onsubmit = async ev=>{
+  ev.preventDefault(); $("lErr").textContent="Connexion…";
+  const {error} = await sb.auth.signInWithPassword({email:$("lEmail").value.trim().toLowerCase(),password:$("lPass").value});
+  if(error){ $("lErr").textContent="E-mail ou mot de passe incorrect."; return; }
+  $("lErr").textContent=""; start();
+};
+$("lReset").onclick = async ()=>{
+  const em=$("lEmail").value.trim(); if(!em){ $("lErr").textContent="Saisis d'abord ton e-mail."; return; }
+  const {error}=await sb.auth.resetPasswordForEmail(em,{redirectTo:location.origin+location.pathname});
+  $("lErr").textContent = error ? "Envoi impossible : "+error.message : "Un lien de réinitialisation a été envoyé.";
+};
+$("btnOut").onclick = async ()=>{ await sb.auth.signOut(); location.reload(); };
+
+/* réinitialisation du mot de passe (retour du lien e-mail) */
+sb.auth.onAuthStateChange(async (ev)=>{
+  if(ev==="PASSWORD_RECOVERY"){
+    const np = prompt("Nouveau mot de passe (8 caractères minimum) :");
+    if(np && np.length>=8){ const {error}=await sb.auth.updateUser({password:np}); alert(error?"Erreur : "+error.message:"Mot de passe modifié."); }
+  }
+});
+
+/* ---------- gestion des accès (admin SMS) ---------- */
+async function loadUsers(){
+  const {data,error} = await sb.from("fleet_ec145_users").select("email,name,can_edit").order("email");
+  if(error){ $("admTbl").innerHTML=`<tr><td>${esc(error.message)}</td></tr>`; return; }
+  $("admTbl").innerHTML = (data||[]).map(u=>`<tr><td>${esc(u.name||"")}<br><small style="color:var(--mut)">${esc(u.email)}</small></td><td>${u.can_edit?"modif.":"lecture"}</td><td style="text-align:right"><button data-del="${esc(u.email)}">Retirer</button></td></tr>`).join("") || `<tr><td style="color:var(--mut)">Personne pour l'instant (les admins SMS ont accès d'office).</td></tr>`;
+  document.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{ if(!confirm("Retirer "+b.dataset.del+" ?"))return; await sb.from("fleet_ec145_users").delete().eq("email",b.dataset.del); loadUsers(); });
+}
+$("btnAdm").onclick = ()=>{ $("adm").style.display="flex"; $("aMsg").textContent=""; loadUsers(); };
+$("aClose").onclick = ()=>{ $("adm").style.display="none"; };
+$("aAdd").onclick = async ()=>{
+  const email=$("aEmail").value.trim().toLowerCase(); if(!/^\S+@\S+\.\S+$/.test(email)){ $("aMsg").textContent="E-mail invalide."; return; }
+  const {data:{user}} = await sb.auth.getUser();
+  const {error} = await sb.from("fleet_ec145_users").upsert({email,name:$("aName").value.trim()||null,can_edit:$("aEdit").checked,added_by:user?.email||null});
+  $("aMsg").textContent = error ? "Erreur : "+error.message : "Ajouté.";
+  if(!error){ $("aEmail").value=""; $("aName").value=""; $("aEdit").checked=false; loadUsers(); }
+};
+
+/* ---------- mode démonstration ---------- */
+function demo(){
+  $("demoBar").style.display=""; $("sub").textContent="Démonstration — F-HPAS en mission";
+  aircraft=[{reg:"F-HFMR",type:"EC 145 C2",imei:"x",active:true},{reg:"F-HPAS",type:"EC 145 C2",imei:"x",active:true}];
+  hospitals=[
+    {name:"CH Albertville-Moûtiers – site de Moûtiers",city:"Moûtiers",lat:45.48373,lon:6.5347,helipad:true},
+    {name:"CH Albertville-Moûtiers – site d'Albertville",city:"Albertville",lat:45.66944,lon:6.36999,helipad:true},
+    {name:"Multipôle de santé de montagne",city:"Bourg-Saint-Maurice",lat:45.61608,lon:6.76409,helipad:true},
+    {name:"CH Métropole Savoie",city:"Chambéry",lat:45.56321,lon:5.91204,helipad:true},
+    {name:"CH Saint-Jean-de-Maurienne",city:"Saint-Jean-de-Maurienne",lat:45.27774,lon:6.34179,helipad:true},
+    {name:"CHU Grenoble Alpes – site Nord",city:"La Tronche",lat:45.20017,lon:5.74422,helipad:true},
+    {name:"CH de Chamonix",city:"Chamonix-Mont-Blanc",lat:45.91423,lon:6.86294,helipad:true},
+    {name:"CH des Escartons",city:"Briançon",lat:44.90626,lon:6.63281,helipad:true}];
+  drawHospitals();
+  const B=[CONFIG.base.lat,CONFIG.base.lon], VT=[45.2975,6.5800], MO=[45.48373,6.5347];
+  // segments : [durée s réelle simulée, départ, arrivée, kt, alt_m]
+  const plan=[{d:120,a:B,b:B,kt:0,alt:2006,ph:"rotor"},{d:0,a:B,b:VT,kt:125,alt:2800,ph:"aller"},{d:420,a:VT,b:VT,kt:0,alt:2700,ph:"treuil"},{d:0,a:VT,b:MO,kt:120,alt:1500,ph:"transport"},{d:240,a:MO,b:MO,kt:0,alt:500,ph:"dépose"},{d:0,a:MO,b:B,kt:125,alt:2100,ph:"retour"},{d:300,a:B,b:B,kt:0,alt:2006,ph:"base"}];
+  plan.forEach(s=>{ if(!s.d) s.d=dist(s.a[0],s.a[1],s.b[0],s.b[1])/NM/s.kt*3600; });
+  const total=plan.reduce((s,x)=>s+x.d,0), SPEED=20, t0=Date.now();
+  function at(simS){ let s=simS%total; for(const p of plan){ if(s<=p.d){ const f=p.d?s/p.d:0; const lat=p.a[0]+(p.b[0]-p.a[0])*f, lon=p.a[1]+(p.b[1]-p.a[1])*f;
+        const jit = p.kt?0:(Math.sin(simS)*0.00008); return {lat:lat+jit,lon:lon+jit,kt:p.kt?p.kt:(p.ph==="treuil"?3:0),hdg:p.kt?brg(p.a[0],p.a[1],p.b[0],p.b[1]):0,alt:p.alt}; } s-=p.d; } return {lat:B[0],lon:B[1],kt:0,hdg:0,alt:2006}; }
+  function step(){
+    const now=Date.now(), simNow=(now-t0)/1000*SPEED, cycleStart=simNow-(simNow%total);
+    const pts=[]; for(let s=cycleStart; s<=simNow; s+=15){ const p=at(s); pts.push({t:now-(simNow-s)*1000,...p}); }
+    pos["F-HPAS"]=pts;
+    pos["F-HFMR"]=[{t:now-1000*60*42,lat:B[0]+0.0004,lon:B[1]-0.0006,kt:0,hdg:0,alt:2006}];
+    render();
+  }
+  step(); setInterval(step,1000);
+}
+
+/* ---------- démarrage ---------- */
+window.addEventListener('resize',()=>map.invalidateSize());
+setTimeout(()=>map.invalidateSize(),300);
+if(DEMO) demo();
+else sb.auth.getSession().then(({data})=>{ if(data.session) start(); else showLogin(); });
+</script>
+</body>
+</html>
