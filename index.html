@@ -166,9 +166,21 @@ const layers = {
 const layerNames = Object.keys(layers); let layerIdx = 0;
 layers.Topo.addTo(map);
 $("btnLayer").onclick = () => { map.removeLayer(layers[layerNames[layerIdx]]); layerIdx=(layerIdx+1)%layerNames.length; layers[layerNames[layerIdx]].addTo(map); $("btnLayer").textContent=layerNames[layerIdx]; };
-L.marker([CONFIG.base.lat,CONFIG.base.lon],{icon:L.divIcon({className:"",html:'<div class="basemk">H</div>',iconSize:[20,20],iconAnchor:[10,10]})})
-  .addTo(map).bindPopup(`<b>${CONFIG.base.name}</b><br>${CONFIG.base.code}`);
-L.circle([CONFIG.base.lat,CONFIG.base.lon],{radius:CONFIG.base.radius_m,color:"#3b9eff",weight:1,fillOpacity:.06}).addTo(map);
+/* bases : Courchevel par défaut, sinon la base d'attache de chaque appareil (fleet_aircraft.home_base) */
+let bases = { [CONFIG.base.code]: CONFIG.base };
+const baseOf = reg => { const a = aircraft.find(x=>x.reg===reg); return (a && a.home_base && bases[a.home_base]) || CONFIG.base; };
+const baseLbl = b => b.code==="LFLJ" ? "LFLJ" : (b.short || b.name);
+const baseLayer = L.layerGroup().addTo(map);
+function drawBases(){
+  baseLayer.clearLayers();
+  const used = new Map(); used.set(CONFIG.base.code, CONFIG.base);
+  aircraft.forEach(a=>{ const b=baseOf(a.reg); used.set(b.code,b); });
+  used.forEach(b=>{
+    L.marker([b.lat,b.lon],{icon:L.divIcon({className:"",html:'<div class="basemk">H</div>',iconSize:[20,20],iconAnchor:[10,10]})})
+      .addTo(baseLayer).bindPopup(`<b>${esc(b.name)}</b><br>${esc(b.code)}`);
+    L.circle([b.lat,b.lon],{radius:b.radius_m||600,color:"#3b9eff",weight:1,fillOpacity:.06}).addTo(baseLayer);
+  });
+}
 
 const hospLayer = L.layerGroup().addTo(map);
 let hospitals = [];
@@ -198,7 +210,8 @@ function analyse(reg){
   const p = pos[reg]||[], now = Date.now();
   if(!p.length) return {state:"none"};
   const last = p[p.length-1], age = now-last.t;
-  const dBase = dist(last.lat,last.lon,CONFIG.base.lat,CONFIG.base.lon);
+  const B = baseOf(reg);
+  const dBase = dist(last.lat,last.lon,B.lat,B.lon);
   // vitesse sol moyenne sur la fenêtre
   const win = p.filter(x=>last.t-x.t<=CONFIG.gsWindowS*1000);
   let d=0; for(let i=1;i<win.length;i++) d+=dist(win[i-1].lat,win[i-1].lon,win[i].lat,win[i].lon);
@@ -209,18 +222,19 @@ function analyse(reg){
   let moved=0; rec.forEach(x=>moved=Math.max(moved,dist(x.lat,x.lon,last.lat,last.lon)));
   const movingNow = (last.kt||0)>15 || (gs!=null && gs>15) || moved>300;
   let state;
-  if(age<=CONFIG.lostMin*60000) state = movingNow ? "fly" : (dBase<=CONFIG.base.radius_m ? "base" : "out");
-  else state = movingNow ? "lost" : (dBase<=CONFIG.base.radius_m ? "base" : "out");
+  const rad_m = B.radius_m||600;
+  if(age<=CONFIG.lostMin*60000) state = movingNow ? "fly" : (dBase<=rad_m ? "base" : "out");
+  else state = movingNow ? "lost" : (dBase<=rad_m ? "base" : "out");
   const coherent = gs!=null && gs>=CONFIG.gsMinKt && gs<=CONFIG.gsMaxKt;
   const eteMin = coherent ? (dBase/NM)/gs*60 : null;
-  return {state,last,age,dBase,gs,coherent,eteMin,brgBase:brg(last.lat,last.lon,CONFIG.base.lat,CONFIG.base.lon)};
+  return {state,last,age,dBase,gs,coherent,eteMin,B,bl:baseLbl(B),brgBase:brg(last.lat,last.lon,B.lat,B.lon)};
 }
 
 function nearestHosp(lat,lon){
   let best=null; hospitals.forEach(h=>{const d=dist(lat,lon,h.lat,h.lon); if(!best||d<best.d) best={h,d};}); return best;
 }
 
-const LABEL = {fly:["En vol","fly"],base:["Au sol — LFLJ","gnd"],out:["Posé hors base","off"],lost:["Signal perdu","off"],none:["Pas de position","off"]};
+const LABEL = {fly:["En vol","fly"],base:["Au sol — base","gnd"],out:["Posé hors base","off"],lost:["Signal perdu","off"],none:["Pas de position","off"]};
 const COLOR = {fly:"#ff5a5f",base:"#2fbf71",out:"#f5a524",lost:"#f5a524",none:"#8ea3bd"};
 
 function render(){
@@ -228,18 +242,19 @@ function render(){
   let html = "";
   regs.forEach(reg=>{
     const a = aircraft.find(x=>x.reg===reg), r = analyse(reg);
-    const [lab,cls] = a.in_maintenance && r.state!=="fly" ? ["En maintenance","off"] : LABEL[r.state];
+    let [lab,cls] = a.in_maintenance && r.state!=="fly" ? ["En maintenance","off"] : LABEL[r.state];
+    if(r.state==="base" && !a.in_maintenance) lab = "Au sol — "+r.bl;
     html += `<div class="ac" data-reg="${reg}"><div class="top"><span class="reg">${reg}</span><span class="st ${cls}">${lab}</span><span class="age">${r.last?ago(r.age)+" · "+hhmm(new Date(r.last.t)):""}</span></div>`;
     if(r.last){
       const nh = nearestHosp(r.last.lat,r.last.lon);
       const alt = r.last.alt!=null ? ` · ${Math.round(r.last.alt*3.28084)} ft` : "";
-      html += `<div class="meta">${(r.dBase/NM).toFixed(1)} NM de LFLJ${alt}${nh?` · hôpital le plus proche : ${esc(nh.h.name.replace(/^CH /,""))} (${(nh.d/NM).toFixed(0)} NM)`:""}</div>`;
+      html += `<div class="meta">${(r.dBase/NM).toFixed(1)} NM de ${esc(r.bl)}${alt}${nh?` · hôpital le plus proche : ${esc(nh.h.name.replace(/^CH /,""))} (${(nh.d/NM).toFixed(0)} NM)`:""}</div>`;
       if(r.state==="fly"||r.state==="lost"){
         if(r.coherent){
           const eta = new Date(Date.now()+r.eteMin*60000);
-          html += `<div class="ret"><div class="big"><b>${Math.max(1,Math.round(r.eteMin))} min</b><span>retour LFLJ</span></div><div><b>${hhmm(eta)}</b><span>arrivée vers</span></div><div><b>${String(Math.round(r.brgBase)).padStart(3,"0")}°</b><span>cap LFLJ</span></div><div><b>${Math.round(r.gs)} kt</b><span>vitesse sol</span></div><div><b>${(r.dBase/NM).toFixed(1)}</b><span>NM</span></div></div>`;
+          html += `<div class="ret"><div class="big"><b>${Math.max(1,Math.round(r.eteMin))} min</b><span>retour ${esc(r.bl)}</span></div><div><b>${hhmm(eta)}</b><span>arrivée vers</span></div><div><b>${String(Math.round(r.brgBase)).padStart(3,"0")}°</b><span>cap ${esc(r.bl)}</span></div><div><b>${Math.round(r.gs)} kt</b><span>vitesse sol</span></div><div><b>${(r.dBase/NM).toFixed(1)}</b><span>NM</span></div></div>`;
         } else {
-          html += `<div class="ret"><div class="big"><b>${(r.dBase/NM).toFixed(1)} NM</b><span>distance LFLJ</span></div><div><b>${String(Math.round(r.brgBase)).padStart(3,"0")}°</b><span>cap LFLJ</span></div><div><b>${r.gs!=null?Math.round(r.gs)+" kt":"—"}</b><span>vitesse sol</span></div></div><div class="note">Vitesse non cohérente (stationnaire, treuillage ou peu de points) : temps de retour non calculé.</div>`;
+          html += `<div class="ret"><div class="big"><b>${(r.dBase/NM).toFixed(1)} NM</b><span>distance ${esc(r.bl)}</span></div><div><b>${String(Math.round(r.brgBase)).padStart(3,"0")}°</b><span>cap ${esc(r.bl)}</span></div><div><b>${r.gs!=null?Math.round(r.gs)+" kt":"—"}</b><span>vitesse sol</span></div></div><div class="note">Vitesse non cohérente (stationnaire, treuillage ou peu de points) : temps de retour non calculé.</div>`;
         }
         if(r.state==="lost") html += `<div class="note">⚠ Aucune position depuis ${ago(r.age).replace("il y a ","")} — dernière position connue affichée.</div>`;
       }
@@ -262,8 +277,9 @@ function render(){
   });
   if(!regs.length) html = `<div class="meta" style="padding:10px">Aucun EC145 visible avec ce compte.</div>`;
   $("cards").innerHTML = html;
-  $("mini").innerHTML = aircraft.map(a=>{const r=analyse(a.reg);const [lab,cls]=LABEL[r.state];
-    let t=lab; if(r.state==="fly"||r.state==="lost") t = r.coherent ? `<span class="r">${Math.max(1,Math.round(r.eteMin))} min</span>retour · ${(r.dBase/NM).toFixed(1)} NM` : `${(r.dBase/NM).toFixed(1)} NM de LFLJ`;
+  $("mini").innerHTML = aircraft.map(a=>{const r=analyse(a.reg);let [lab,cls]=LABEL[r.state];
+    if(r.state==="base") lab="Au sol — "+r.bl;
+    let t=lab; if(r.state==="fly"||r.state==="lost") t = r.coherent ? `<span class="r">${Math.max(1,Math.round(r.eteMin))} min</span>retour · ${(r.dBase/NM).toFixed(1)} NM` : `${(r.dBase/NM).toFixed(1)} NM de ${esc(r.bl)}`;
     return `<span class="chip ${cls}" data-reg="${a.reg}"><b>${a.reg}</b>${t}</span>`;}).join("");
   document.querySelectorAll(".chip").forEach(el=>el.onclick=()=>{const p=pos[el.dataset.reg]; if(p&&p.length){const l=p[p.length-1]; map.setView([l.lat,l.lon],Math.max(map.getZoom(),12));}});
   document.querySelectorAll(".ac").forEach(el=>el.onclick=()=>{const p=pos[el.dataset.reg]; if(p&&p.length){const l=p[p.length-1]; map.setView([l.lat,l.lon],Math.max(map.getZoom(),12));}});
@@ -279,16 +295,19 @@ $("btnFit").onclick = fit;
 
 /* ---------- données réelles ---------- */
 async function loadStatic(){
-  const [{data:ac,error:e1},{data:ho}] = await Promise.all([
-    sb.from("fleet_aircraft").select("reg,type,imei,active,in_maintenance"),
-    sb.from("fleet_hospitals").select("name,city,lat,lon,helipad,active")
+  const [{data:ac,error:e1},{data:ho},{data:bs}] = await Promise.all([
+    sb.from("fleet_aircraft").select("reg,type,imei,active,in_maintenance,home_base"),
+    sb.from("fleet_hospitals").select("name,city,lat,lon,helipad,active"),
+    sb.from("fleet_bases").select("code,name,lat,lon,radius_m,active")
   ]);
+  (bs||[]).filter(b=>b.active!==false).forEach(b=>{ bases[b.code] = {...b, short: b.code==="CHAMBERY" ? "Chambéry" : b.name}; });
+  bases[CONFIG.base.code] = CONFIG.base;
   if(e1) console.warn(e1);
   const list = (ac||[]).filter(a=>CONFIG.typeRe.test(a.type||"") && a.active!==false);
   // toujours afficher les deux appareils de Courchevel, même s'ils ne sont pas encore déclarés
   CONFIG.regs.forEach(r=>{ if(!list.find(a=>a.reg===r)) list.push({reg:r,type:"EC 145 C2",imei:null,active:true}); });
   aircraft = list.sort((a,b)=>a.reg.localeCompare(b.reg));
-  hospitals = ho||[]; drawHospitals();
+  hospitals = ho||[]; drawHospitals(); drawBases();
 }
 async function loadPositions(){
   const since = new Date(Date.now()-CONFIG.trackHours*3600000).toISOString();
@@ -357,7 +376,7 @@ $("aAdd").onclick = async ()=>{
 /* ---------- mode démonstration ---------- */
 function demo(){
   $("demoBar").style.display=""; $("sub").textContent="Démonstration — F-HPAS en mission";
-  aircraft=[{reg:"F-HFMR",type:"EC 145 C2",imei:"x",active:true},{reg:"F-HPAS",type:"EC 145 C2",imei:"x",active:true}];
+  aircraft=[{reg:"F-HFMR",type:"EC 145 C2",imei:"x",active:true},{reg:"F-HPAS",type:"EC 145 C2",imei:"x",active:true}]; drawBases();
   hospitals=[
     {name:"CH Albertville-Moûtiers – site de Moûtiers",city:"Moûtiers",lat:45.48373,lon:6.5347,helipad:true},
     {name:"CH Albertville-Moûtiers – site d'Albertville",city:"Albertville",lat:45.66944,lon:6.36999,helipad:true},
