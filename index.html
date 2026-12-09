@@ -41,6 +41,11 @@ header button{background:none;border:1px solid var(--line);color:var(--txt);bord
 .ret .big{grid-column:span 2;border-color:#7a2a2d}
 .ret .big b{font-size:22px;color:#ff8a8d}
 .note{font-size:12px;color:var(--amb);margin-top:6px}
+.hret{margin-top:6px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.hret div{background:#0b1726;border:1px solid #1f5a7a;border-radius:9px;padding:6px;text-align:center}
+.hret b{display:block;font-size:15px}
+.hret span{font-size:11px;color:var(--mut)}
+.hret .hn{grid-column:1/-1;text-align:left;border:none;background:none;padding:2px 0 0;font-size:12px;color:#7cc4ff}
 .foot{color:var(--mut);font-size:11px;text-align:center;padding:4px 0}
 .demo{background:#f5a524;color:#1b1300;text-align:center;font-weight:700;font-size:13px;padding:4px}
 /* plein écran */
@@ -231,7 +236,7 @@ function analyse(reg){
 }
 
 function nearestHosp(lat,lon){
-  let best=null; hospitals.forEach(h=>{const d=dist(lat,lon,h.lat,h.lon); if(!best||d<best.d) best={h,d};}); return best;
+  let best=null; const hs=hospitals.filter(h=>h.active!==false); const withPad=hs.filter(h=>h.helipad); (withPad.length?withPad:hs).forEach(h=>{const d=dist(lat,lon,h.lat,h.lon); if(!best||d<best.d) best={h,d};}); return best;
 }
 
 const LABEL = {fly:["En vol","fly"],base:["Au sol — base","gnd"],out:["Posé hors base","off"],lost:["Signal perdu","off"],none:["Pas de position","off"]};
@@ -255,6 +260,16 @@ function render(){
           html += `<div class="ret"><div class="big"><b>${Math.max(1,Math.round(r.eteMin))} min</b><span>retour ${esc(r.bl)}</span></div><div><b>${hhmm(eta)}</b><span>arrivée vers</span></div><div><b>${String(Math.round(r.brgBase)).padStart(3,"0")}°</b><span>cap ${esc(r.bl)}</span></div><div><b>${Math.round(r.gs)} kt</b><span>vitesse sol</span></div><div><b>${(r.dBase/NM).toFixed(1)}</b><span>NM</span></div></div>`;
         } else {
           html += `<div class="ret"><div class="big"><b>${(r.dBase/NM).toFixed(1)} NM</b><span>distance ${esc(r.bl)}</span></div><div><b>${String(Math.round(r.brgBase)).padStart(3,"0")}°</b><span>cap ${esc(r.bl)}</span></div><div><b>${r.gs!=null?Math.round(r.gs)+" kt":"—"}</b><span>vitesse sol</span></div></div><div class="note">Vitesse non cohérente (stationnaire, treuillage ou peu de points) : temps de retour non calculé.</div>`;
+        }
+        if(nh){
+          const hb = Math.round(brg(r.last.lat,r.last.lon,nh.h.lat,nh.h.lon)), hnm = nh.d/NM;
+          const hName = esc(nh.h.name.replace(/^CH /,"")) + (nh.h.city && !nh.h.name.includes(nh.h.city) ? " — "+esc(nh.h.city) : "");
+          if(r.coherent){
+            const hMin = hnm/r.gs*60, hEta = new Date(Date.now()+hMin*60000);
+            html += `<div class="hret"><div class="hn">🏥 Hôpital le plus proche : <b style="display:inline;font-size:12px">${hName}</b></div><div><b>${Math.max(1,Math.round(hMin))} min</b><span>temps hôpital</span></div><div><b>${hhmm(hEta)}</b><span>arrivée vers</span></div><div><b>${String(hb).padStart(3,"0")}°</b><span>cap hôpital</span></div><div><b>${hnm.toFixed(1)}</b><span>NM</span></div></div>`;
+          } else {
+            html += `<div class="hret"><div class="hn">🏥 Hôpital le plus proche : <b style="display:inline;font-size:12px">${hName}</b></div><div><b>${hnm.toFixed(1)} NM</b><span>distance</span></div><div><b>${String(hb).padStart(3,"0")}°</b><span>cap hôpital</span></div></div>`;
+          }
         }
         if(r.state==="lost") html += `<div class="note">⚠ Aucune position depuis ${ago(r.age).replace("il y a ","")} — dernière position connue affichée.</div>`;
       }
