@@ -117,7 +117,6 @@ header button{background:none;border:1px solid var(--line);color:var(--txt);bord
     <input id="lPass" type="password" placeholder="mot de passe" autocomplete="current-password" required>
     <div class="err" id="lErr"></div>
     <button type="submit">Se connecter</button>
-    <button type="button" class="lnk" id="lReset">Mot de passe oublié</button>
   </form>
 </div>
 
@@ -356,7 +355,7 @@ $("fLogin").onsubmit = async ev=>{
   if(error){ $("lErr").textContent="E-mail ou mot de passe incorrect."; return; }
   $("lErr").textContent=""; start();
 };
-$("lReset").onclick = async ()=>{
+if($("lReset")) $("lReset").onclick = async ()=>{
   const em=$("lEmail").value.trim(); if(!em){ $("lErr").textContent="Saisis d'abord ton e-mail."; return; }
   const {error}=await sb.auth.resetPasswordForEmail(em,{redirectTo:location.origin+location.pathname});
   $("lErr").textContent = error ? "Envoi impossible : "+error.message : "Un lien de réinitialisation a été envoyé.";
