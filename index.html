@@ -140,6 +140,8 @@ const CONFIG = {
   url: "https://qaqehmxoehcvzcojcqkm.supabase.co",
   key: "sb_publishable_iiqlYqnEnFRUP__sqhMrSg_1Z4vB15i",
   base: { code:"LFLJ", name:"Altiport de Courchevel", lat:45.3967, lon:6.6347, radius_m:600 },
+  // base possible pour tous les EC145, en plus de leur base d'attache
+  altBase: { code:"LFKA", name:"Aérodrome d'Albertville", short:"Albertville", lat:45.6278, lon:6.3297, radius_m:600 },
   regs: ["F-HPAS","F-HFMR"],
   typeRe: /(145|BK ?117|H145)/i,
   refreshMs: 30000,
@@ -174,11 +176,15 @@ $("btnLayer").onclick = () => { map.removeLayer(layers[layerNames[layerIdx]]); l
 let bases = { [CONFIG.base.code]: CONFIG.base };
 const baseOf = reg => { const a = aircraft.find(x=>x.reg===reg); return (a && a.home_base && bases[a.home_base]) || CONFIG.base; };
 const baseLbl = b => b.code==="LFLJ" ? "LFLJ" : (b.short || b.name);
+/* Albertville : reprise de fleet_bases si elle y est déclarée, sinon valeur par défaut */
+const albBase = () => Object.values(bases).find(b=>b.code===CONFIG.altBase.code || /albertville/i.test(b.name||"")) || CONFIG.altBase;
+/* bases où l'appareil est considéré « au sol — base » : base d'attache + Albertville */
+const basesOf = reg => { const h = baseOf(reg), a = albBase(); return h.code===a.code ? [h] : [h, {...a, short:"Albertville"}]; };
 const baseLayer = L.layerGroup().addTo(map);
 function drawBases(){
   baseLayer.clearLayers();
   const used = new Map(); used.set(CONFIG.base.code, CONFIG.base);
-  aircraft.forEach(a=>{ const b=baseOf(a.reg); used.set(b.code,b); });
+  aircraft.forEach(a=>basesOf(a.reg).forEach(b=>used.set(b.code,b)));
   used.forEach(b=>{
     L.marker([b.lat,b.lon],{icon:L.divIcon({className:"",html:'<div class="basemk">H</div>',iconSize:[20,20],iconAnchor:[10,10]})})
       .addTo(baseLayer).bindPopup(`<b>${esc(b.name)}</b><br>${esc(b.code)}`);
@@ -214,8 +220,8 @@ function analyse(reg){
   const p = pos[reg]||[], now = Date.now();
   if(!p.length) return {state:"none"};
   const last = p[p.length-1], age = now-last.t;
-  const B = baseOf(reg);
-  const dBase = dist(last.lat,last.lon,B.lat,B.lon);
+  let B = baseOf(reg);
+  let dBase = dist(last.lat,last.lon,B.lat,B.lon);
   // vitesse sol moyenne sur la fenêtre
   const win = p.filter(x=>last.t-x.t<=CONFIG.gsWindowS*1000);
   let d=0; for(let i=1;i<win.length;i++) d+=dist(win[i-1].lat,win[i-1].lon,win[i].lat,win[i].lon);
@@ -226,9 +232,11 @@ function analyse(reg){
   let moved=0; rec.forEach(x=>moved=Math.max(moved,dist(x.lat,x.lon,last.lat,last.lon)));
   const movingNow = (last.kt||0)>15 || (gs!=null && gs>15) || moved>300;
   let state;
-  const rad_m = B.radius_m||600;
-  if(age<=CONFIG.lostMin*60000) state = movingNow ? "fly" : (dBase<=rad_m ? "base" : "out");
-  else state = movingNow ? "lost" : (dBase<=rad_m ? "base" : "out");
+  // posé sur une des bases possibles (base d'attache ou Albertville) ?
+  const onBase = basesOf(reg).map(b=>({b,d:dist(last.lat,last.lon,b.lat,b.lon)})).find(x=>x.d<=(x.b.radius_m||600));
+  if(!movingNow && onBase){ B = onBase.b; dBase = onBase.d; }
+  if(age<=CONFIG.lostMin*60000) state = movingNow ? "fly" : (onBase ? "base" : "out");
+  else state = movingNow ? "lost" : (onBase ? "base" : "out");
   const coherent = gs!=null && gs>=CONFIG.gsMinKt && gs<=CONFIG.gsMaxKt;
   const eteMin = coherent ? (dBase/NM)/gs*60 : null;
   return {state,last,age,dBase,gs,coherent,eteMin,B,bl:baseLbl(B),brgBase:brg(last.lat,last.lon,B.lat,B.lon)};
